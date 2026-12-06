@@ -1,7 +1,56 @@
+x-backend: &backend
+  image: ${COMPOSE_PROJECT_NAME}-backend:local
+  build: ./backend
+  pull_policy: never
+  env_file: ./backend/.env
+
 services:
-  backend:
-    build: ./backend
-    environment:
-      PORT: "8000"
+  traefik:
+    image: traefik:v3.8.0
+    command:
+      - --entrypoints.http.address=:8000
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.constraints=Label(`com.docker.compose.project`,`${COMPOSE_PROJECT_NAME}`)
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  backend:
+    <<: *backend
+    deploy:
+      replicas: 3
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.backend.rule: PathPrefix(`/api/`)
+      traefik.http.routers.backend.service: backend
+      traefik.http.services.backend.loadbalancer.server.port: "8000"
+      traefik.http.services.backend.loadbalancer.healthcheck.path: /api/healthz
+
+  migrate:
+    <<: *backend
+    command: ["event-photo-sharing", "migrate", "--force"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:19.0-alpine
+    env_file: ./backend/.env
+    environment:
+      POSTGRES_DB: event_photo_sharing
+      POSTGRES_USER: event_photo_sharing
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  postgres_data:
