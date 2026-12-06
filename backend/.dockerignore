@@ -1,0 +1,5 @@
+.env*
+.git
+.agents
+node_modules
+app
