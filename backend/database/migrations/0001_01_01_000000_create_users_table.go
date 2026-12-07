@@ -10,10 +10,9 @@ import (
 func createUsersTable(ctx context.Context) error {
 	err := schema.Create(ctx, "users", func(table *schema.Blueprint) {
 		table.ID()
-		table.String("name")
+		table.String("name").Nullable()
 		table.String("email").Unique()
 		table.Timestamp("email_verified_at").Nullable()
-		table.String("password")
 		table.RememberToken()
 		table.Timestamps()
 	})
